@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import router from "./routes/authRoute.js";
 
 const app = express();
 
@@ -15,11 +16,12 @@ app.use(
   }),
 );
 
-// Parse incoming JSON requests
-app.use(express.json());
-
 // Log incoming HTTP requests
 app.use(morgan("dev"));
+
+// Parse incoming JSON requests
+app.use(express.json());
+app.use("/api/auth", router);
 
 // Health-check endpoint
 app.get("/api/health", (req, res) => {
