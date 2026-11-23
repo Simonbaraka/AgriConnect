@@ -19,4 +19,4 @@ The React frontend taks with the Express backend through the different REST API 
 Admin/Farmer
 Manager
 Salesperson
-Customer
+Customer 
