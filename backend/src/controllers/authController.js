@@ -35,6 +35,7 @@ export const login = async (req, res) => {
       message: "Login successful",
     });
   } catch (error) {
+    console.error("Create product error:", error);
     const statusCode =
       error.message === "Invalid email or password" ? 401 : 500;
     res.status(statusCode).json({ success: false, message: error.message });

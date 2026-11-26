@@ -5,6 +5,7 @@ import morgan from "morgan";
 import authRoute from "./routes/authRoute.js";
 import UserRoute from "./routes/userRoute.js";
 import supplierRoute from "./routes/supplierRoute.js";
+import productRoute from "./routes/productRoute.js";
 
 const app = express();
 
@@ -26,6 +27,7 @@ app.use(express.json());
 app.use("/api/auth", authRoute);
 app.use("/api/users", UserRoute);
 app.use("/api/supplier", supplierRoute);
+app.use("/api/product", productRoute);
 
 // Health-check endpoint
 app.get("/api/health", (req, res) => {
