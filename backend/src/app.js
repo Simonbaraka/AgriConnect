@@ -2,7 +2,9 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
-import router from "./routes/authRoute.js";
+import authRoute from "./routes/authRoute.js";
+import UserRoute from "./routes/userRoute.js";
+import supplierRoute from "./routes/supplierRoute.js";
 
 const app = express();
 
@@ -21,7 +23,9 @@ app.use(morgan("dev"));
 
 // Parse incoming JSON requests
 app.use(express.json());
-app.use("/api/auth", router);
+app.use("/api/auth", authRoute);
+app.use("/api/users", UserRoute);
+app.use("/api/supplier", supplierRoute);
 
 // Health-check endpoint
 app.get("/api/health", (req, res) => {
