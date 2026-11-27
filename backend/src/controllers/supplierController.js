@@ -80,6 +80,14 @@ export const createSupplier = async (req, res) => {
 //Accessing all farmer records
 export const getAllSuppliers = async (req, res) => {
   try {
+    const employees = ["owner", "manager", "staff"];
+    if (!employees.includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to carry out this operation",
+      });
+    }
+
     const allSuppliers = await Supplier.find().select(
       "lname fname contact email supplierNumber registrationStatus isActive supplierType address productSupplied createdAt updatedAt registrationStatus",
     );
