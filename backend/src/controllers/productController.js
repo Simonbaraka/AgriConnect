@@ -1,9 +1,12 @@
 import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import Supplier from "../models/Supplier.js";
+import { Inventory } from "../models/Inventory.js";
 import generateProductNumber from "../utils/generateProductNumber.js";
 
 export const createProduct = async (req, res) => {
+  const session = await mongoose.startSession();
+
   try {
     const {
       productName,
@@ -95,9 +98,15 @@ export const createProduct = async (req, res) => {
       isActive: false,
     });
 
+    const inventory = await Inventory.create({
+      quantityAvailable: 0,
+      product: newProduct._id,
+    });
+
     return res.status(201).json({
       success: true,
       newProduct,
+      inventory,
       message: "Product created successfully",
     });
   } catch (error) {

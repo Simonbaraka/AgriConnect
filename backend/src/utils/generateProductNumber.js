@@ -1,6 +1,6 @@
 import Counter from "../models/counter.js";
 
-const generateProductNumber = async () => {
+const generateProductNumber = async (session) => {
   const product = await Counter.findOneAndUpdate(
     { name: "product" },
     {
@@ -8,7 +8,7 @@ const generateProductNumber = async () => {
         sequenceValue: 1,
       },
     },
-    { new: true },
+    { new: true, session: session },
   );
 
   if (product) {
