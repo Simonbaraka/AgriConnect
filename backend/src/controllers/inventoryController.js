@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
-import { Inventory } from "../models/Inventory";
-import { StockMovement } from "../models/StockMovement";
-import { calculateStockStatus } from "../utils/stockStatus";
+import { Inventory } from "../models/Inventory.js";
+import { StockMovement } from "../models/StockMovement.js";
+import { calculateStockStatus } from "../utils/stockStatus.js";
 
 export const getAllInventory = async (req, res) => {
   try {
@@ -184,6 +184,7 @@ export const updateReferenceQuantity = async (req, res) => {
 };
 
 export const CreateStockIn = async (req, res) => {
+  let session;
   try {
     const id = req.params.id;
     const { quantity, reason } = req.body;
@@ -207,16 +208,18 @@ export const CreateStockIn = async (req, res) => {
       typeof quantity !== "number" ||
       !Number.isFinite(quantity) ||
       quantity <= 0 ||
-      reason === "" ||
-      typeof reason !== "string"
+      typeof reason !== "string" ||
+      reason.trim() === ""
     ) {
       return res.status(400).json({
         success: false,
         message: "Invalid",
       });
     }
+    session = await mongoose.startSession();
+    session.startTransaction();
 
-    const inventory = await Inventory.findById(id);
+    const inventory = await Inventory.findById(id).session(session);
     if (!inventory) {
       return res.status(404).json({
         success: false,
@@ -225,17 +228,23 @@ export const CreateStockIn = async (req, res) => {
     }
 
     inventory.quantityAvailable += quantity;
-    await inventory.save();
+    await inventory.save({ session });
 
-    const stockmovement = await StockMovement.create({
-      product: inventory.product,
-      inventory: inventory._id,
-      movementType: "stockIn",
-      quantity,
-      reason,
-      performedBy: req.user._id,
-    });
+    const [stockmovement] = await StockMovement.create(
+      [
+        {
+          product: inventory.product,
+          inventory: inventory._id,
+          movementType: "stockIn",
+          quantity,
+          reason,
+          performedBy: req.user._id,
+        },
+      ],
+      { session },
+    );
 
+    await session.commitTransaction();
     return res.status(200).json({
       success: true,
       inventory,
@@ -243,15 +252,24 @@ export const CreateStockIn = async (req, res) => {
       message: "Stock-in recorded successfully",
     });
   } catch (error) {
-    console.error("Stock-in retrieval error:", error);
+    console.error("Stock-in creation error:", error);
     return res.status(500).json({
       success: false,
       message: "Failed to create Stock-In",
     });
+  } finally {
+    if (session) {
+      if (session.inTransaction()) {
+        await session.abortTransaction();
+      }
+
+      await session.endSession();
+    }
   }
 };
 
 export const CreateStockOut = async (req, res) => {
+  let session;
   try {
     const id = req.params.id;
     const { quantity, reason } = req.body;
@@ -275,16 +293,18 @@ export const CreateStockOut = async (req, res) => {
       typeof quantity !== "number" ||
       !Number.isFinite(quantity) ||
       quantity <= 0 ||
-      reason.trim() === "" ||
-      typeof reason !== "string"
+      typeof reason !== "string" ||
+      reason.trim() === ""
     ) {
       return res.status(400).json({
         success: false,
         message: "Invalid",
       });
     }
+    session = await mongoose.startSession();
+    session.startTransaction();
+    const inventory = await Inventory.findById(id).session(session);
 
-    const inventory = await Inventory.findById(id);
     if (!inventory) {
       return res.status(404).json({
         success: false,
@@ -292,27 +312,48 @@ export const CreateStockOut = async (req, res) => {
       });
     }
 
-    if (inventory.quantityAvailable < quantity) {
+    const updatedInventory = await Inventory.findOneAndUpdate(
+      {
+        _id: id,
+        quantityAvailable: { $gte: quantity },
+      },
+      {
+        $inc: {
+          quantityAvailable: -quantity,
+        },
+      },
+      {
+        returnDocument: "after",
+        session,
+        runValidators: true,
+      },
+    );
+
+    if (!updatedInventory) {
       return res.status(400).json({
         success: false,
         message: "Insufficient stock available",
       });
     }
-    inventory.quantityAvailable -= quantity;
-    await inventory.save();
 
-    const stockmovement = await StockMovement.create({
-      product: inventory.product,
-      inventory: inventory._id,
-      movementType: "stockOut",
-      quantity,
-      reason,
-      performedBy: req.user._id,
-    });
+    const [stockmovement] = await StockMovement.create(
+      [
+        {
+          product: updatedInventory.product,
+          inventory: updatedInventory._id,
+          movementType: "stockOut",
+          quantity,
+          reason,
+          performedBy: req.user._id,
+        },
+      ],
+      { session },
+    );
 
+    await session.commitTransaction();
     return res.status(200).json({
       success: true,
-      inventory,
+      inventory: updatedInventory,
       stockmovement,
       message: "Stock-out recorded successfully",
     });
@@ -322,14 +363,24 @@ export const CreateStockOut = async (req, res) => {
       success: false,
       message: "Failed to create StockOut",
     });
+  } finally {
+    if (session) {
+      if (session.inTransaction()) {
+        await session.abortTransaction();
+      }
+
+      await session.endSession();
+    }
   }
 };
 
 export const CreateStockAdjustment = async (req, res) => {
+  let session;
   try {
     const { quantity, reason, adjustmentDirection } = req.body;
     const allowedRoles = ["owner", "manager", "staff"];
     const id = req.params.id;
+
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
         success: false,
@@ -359,40 +410,81 @@ export const CreateStockAdjustment = async (req, res) => {
       });
     }
 
-    const inventory = await Inventory.findById(id);
+    session = await mongoose.startSession();
+    session.startTransaction();
+
+    const inventory = await Inventory.findById(id).session(session);
+
     if (!inventory) {
       return res.status(404).json({
         success: false,
         message: "No inventory records found",
       });
     }
+
+    let updatedInventory;
+
     if (adjustmentDirection === "increase") {
-      inventory.quantityAvailable += quantity;
+      updatedInventory = await Inventory.findOneAndUpdate(
+        { _id: id },
+        {
+          $inc: {
+            quantityAvailable: quantity,
+          },
+        },
+        {
+          returnDocument: "after",
+          session,
+          runValidators: true,
+        },
+      );
     } else if (adjustmentDirection === "decrease") {
-      if (inventory.quantityAvailable - quantity < 0) {
+      updatedInventory = await Inventory.findOneAndUpdate(
+        {
+          _id: id,
+          quantityAvailable: { $gte: quantity },
+        },
+        {
+          $inc: {
+            quantityAvailable: -quantity,
+          },
+        },
+        {
+          returnDocument: "after",
+          session,
+          runValidators: true,
+        },
+      );
+
+      if (!updatedInventory) {
         return res.status(400).json({
           success: false,
           message: "Insufficient stock available",
         });
       }
-      inventory.quantityAvailable -= quantity;
     }
 
-    await inventory.save();
-    const Stockadjustment = await StockMovement.create({
-      movementType: "adjustment",
-      product: inventory.product,
-      adjustmentDirection,
-      quantity,
-      reason,
-      inventory: inventory._id,
-      performedBy: req.user._id,
-    });
+    const [Stockadjustment] = await StockMovement.create(
+      [
+        {
+          movementType: "adjustment",
+          product: updatedInventory.product,
+          adjustmentDirection,
+          quantity,
+          reason,
+          inventory: updatedInventory._id,
+          performedBy: req.user._id,
+        },
+      ],
+      { session },
+    );
+
+    await session.commitTransaction();
 
     return res.status(201).json({
       success: true,
       Stockadjustment,
-      inventory,
+      inventory: updatedInventory,
       message: "Adjustment done successfully",
     });
   } catch (error) {
@@ -401,6 +493,14 @@ export const CreateStockAdjustment = async (req, res) => {
       success: false,
       message: "Failed to create stock adjustment",
     });
+  } finally {
+    if (session) {
+      if (session.inTransaction()) {
+        await session.abortTransaction();
+      }
+
+      await session.endSession();
+    }
   }
 };
 

@@ -5,8 +5,7 @@ import { Inventory } from "../models/Inventory.js";
 import generateProductNumber from "../utils/generateProductNumber.js";
 
 export const createProduct = async (req, res) => {
-  const session = await mongoose.startSession();
-
+  let session;
   try {
     const {
       productName,
@@ -61,9 +60,11 @@ export const createProduct = async (req, res) => {
         message: "Not authorized to register products",
       });
     }
+    session = await mongoose.startSession();
+    session.startTransaction();
 
     // Find supplier
-    const supplier = await Supplier.findById(productSupplier);
+    const supplier = await Supplier.findById(productSupplier).session(session);
 
     if (!supplier) {
       return res.status(404).json({
@@ -84,25 +85,31 @@ export const createProduct = async (req, res) => {
     }
 
     // Generate product number
-    const productNumber = await generateProductNumber();
+    const productNumber = await generateProductNumber(session);
 
     // Create product
-    const newProduct = await Product.create({
-      productName,
-      productCategory,
-      productNumber,
-      productDescription,
-      productUnit,
-      productPrice,
-      productSupplier,
-      isActive: false,
-    });
+    const [newProduct] = await Product.create(
+      [
+        {
+          productName,
+          productCategory,
+          productNumber,
+          productDescription,
+          productUnit,
+          productPrice,
+          productSupplier,
+          isActive: false,
+        },
+      ],
+      { session },
+    );
 
-    const inventory = await Inventory.create({
-      quantityAvailable: 0,
-      product: newProduct._id,
-    });
+    const [inventory] = await Inventory.create(
+      [{ quantityAvailable: 0, product: newProduct._id }],
+      { session },
+    );
 
+    await session.commitTransaction();
     return res.status(201).json({
       success: true,
       newProduct,
@@ -129,6 +136,14 @@ export const createProduct = async (req, res) => {
       success: false,
       message: "Failed to create product",
     });
+  } finally {
+    if (session) {
+      if (session.inTransaction()) {
+        await session.abortTransaction();
+      }
+
+      await session.endSession();
+    }
   }
 };
 

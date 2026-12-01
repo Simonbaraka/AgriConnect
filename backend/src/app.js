@@ -6,6 +6,7 @@ import authRoute from "./routes/authRoute.js";
 import UserRoute from "./routes/userRoute.js";
 import supplierRoute from "./routes/supplierRoute.js";
 import productRoute from "./routes/productRoute.js";
+import inventoryRoute from "./routes/inventoryRoute.js";
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use("/api/auth", authRoute);
 app.use("/api/users", UserRoute);
 app.use("/api/supplier", supplierRoute);
 app.use("/api/product", productRoute);
+app.use("/api/inventory", inventoryRoute);
 
 // Health-check endpoint
 app.get("/api/health", (req, res) => {
