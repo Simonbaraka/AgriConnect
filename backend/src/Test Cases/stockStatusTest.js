@@ -1,4 +1,4 @@
-import { calculateStockStatus } from "../src/utils/stockStatus.js";
+import { calculateStockStatus } from "../utils/stockStatus.js";
 
 console.log(calculateStockStatus(0, 1000));
 console.log(calculateStockStatus(50, 1000));
