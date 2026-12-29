@@ -38,6 +38,10 @@ const stockSchema = new mongoose.Schema(
       type: String,
       enum: ["increase", "decrease"],
     },
+    goodsReceipt: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "GoodsReceipt",
+    },
   },
   {
     timestamps: true,

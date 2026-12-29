@@ -7,7 +7,8 @@ import UserRoute from "./routes/userRoute.js";
 import supplierRoute from "./routes/supplierRoute.js";
 import productRoute from "./routes/productRoute.js";
 import inventoryRoute from "./routes/inventoryRoute.js";
-
+import purchaseOrderRoute from "./routes/purchaseOrderRoute.js";
+import goodsReceiptRoute from "./routes/goodsReceiptRoute.js";
 const app = express();
 
 // Security middleware
@@ -30,7 +31,8 @@ app.use("/api/users", UserRoute);
 app.use("/api/supplier", supplierRoute);
 app.use("/api/product", productRoute);
 app.use("/api/inventory", inventoryRoute);
-
+app.use("/api/purchase-orders", purchaseOrderRoute);
+app.use("/api/goods-receipts", goodsReceiptRoute);
 // Health-check endpoint
 app.get("/api/health", (req, res) => {
   res.status(200).json({
